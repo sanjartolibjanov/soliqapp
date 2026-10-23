@@ -971,6 +971,72 @@ async def admin_command(
 
 
 # =========================================================
+# DISK DIAGNOSTIKASI (/data nega to'layotganini topish)
+# =========================================================
+
+def _scan_data_dir(base):
+    entries = []
+    for root, dirs, files in os.walk(base):
+        for f in files:
+            p = os.path.join(root, f)
+            try:
+                entries.append((os.path.getsize(p), p))
+            except OSError:
+                pass
+    entries.sort(reverse=True)
+    return entries
+
+
+def disk_report_text():
+    import shutil
+    base = DB_FILE.parent
+    total, used, free = shutil.disk_usage(base)
+    entries = _scan_data_dir(base)
+    files_total = sum(s for s, _ in entries)
+    lines = [
+        f"💾 Disk: {used/1e9:.2f} / {total/1e9:.2f} GB (bo'sh {free/1e9:.2f} GB)",
+        f"📁 {base}: {len(entries)} ta fayl, jami {files_total/1e6:.1f} MB",
+        "",
+        "Eng kattalari:",
+    ]
+    for s, p in entries[:10]:
+        lines.append(f"{s/1e6:.1f} MB — {p}")
+    return "\n".join(lines)
+
+
+@dp.message(Command("disk"))
+async def disk_command(message: Message):
+    if not is_admin(message.from_user.id):
+        return
+    try:
+        text = await asyncio.to_thread(disk_report_text)
+    except Exception as e:
+        text = f"❌ Diskni o'qib bo'lmadi: {e}"
+    await message.answer(text + "\n\nBazani siqish: /vacuum")
+
+
+@dp.message(Command("vacuum"))
+async def vacuum_command(message: Message):
+    if not is_admin(message.from_user.id):
+        return
+
+    def _vacuum():
+        before = DB_FILE.stat().st_size
+        con = sqlite3.connect(DB_FILE)
+        con.execute("VACUUM")
+        con.close()
+        return before, DB_FILE.stat().st_size
+
+    try:
+        before, after = await asyncio.to_thread(_vacuum)
+        await message.answer(
+            f"✅ VACUUM tugadi.\nOldin: {before/1e6:.1f} MB\nKeyin: {after/1e6:.1f} MB"
+        )
+    except Exception as e:
+        await message.answer(f"❌ VACUUM xatosi: {e}")
+
+
+# =========================================================
 # STATISTICS
 # =========================================================
 
@@ -1970,6 +2036,11 @@ async def main():
 
     print(logging_text)
     init_db()
+    # Railway loglarida /data nima bilan to'lganini ko'rsatadi.
+    try:
+        print(await asyncio.to_thread(disk_report_text))
+    except Exception as error:
+        print("Disk hisoboti xatosi:", error)
     await setup_menu_button()
 
     print("🤖 Soliq Cashback bot ishga tushdi!")
