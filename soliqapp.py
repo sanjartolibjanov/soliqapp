@@ -640,8 +640,10 @@ def _env(name, default=""):
 
 BOT_TOKEN = _env("BOT_TOKEN")
 ADMIN_ID_TEXT = _env("ADMIN_ID")
-WEBAPP_URL = _env("WEBAPP_URL")
-BOT_USERNAME = _env("BOT_USERNAME", "tap_keshbek_bot").lstrip("@")
+# Render web xizmati o'z manzilini RENDER_EXTERNAL_URL da beradi — WEBAPP_URL yozilmasa shu ishlatiladi.
+WEBAPP_URL = _env("WEBAPP_URL") or _env("RENDER_EXTERNAL_URL")
+# Yozilmasa, bot ishga tushganda Telegram'dan olinadi (main() ga qarang).
+BOT_USERNAME = _env("BOT_USERNAME").lstrip("@")
 
 
 if not BOT_TOKEN:
@@ -2032,6 +2034,10 @@ async def serve_mini_app():
         await runner.cleanup()
 
 async def main():
+    global BOT_USERNAME
+    if not BOT_USERNAME:
+        BOT_USERNAME = (await bot.get_me()).username
+
     logging_text = (
         "\n"
         "========================================\n"
