@@ -11,7 +11,7 @@ from pathlib import Path
 
 from aiohttp import web
 
-from aiogram import Bot, Dispatcher, F
+from aiogram import Bot, Dispatcher, F, Router
 from aiogram.filters import CommandStart, Command
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -25,6 +25,8 @@ from aiogram.types import (
     FSInputFile,
     ChatJoinRequest,
 )
+
+from zaxira import Zaxira
 
 
 
@@ -668,7 +670,14 @@ bot = Bot(
     token=BOT_TOKEN
 )
 
-dp = Dispatcher()
+# Zaxira moduli (zaxira.py): bazani yopiq kanalga zaxiralaydi, /tiklash bilan qaytaradi.
+# Uning routeri bot handlerlaridan OLDIN turishi kerak, shuning uchun bot handlerlari
+# alohida routerda (dp), ikkalasi esa root_dp ichida.
+zx = Zaxira(bot, str(DB_FILE), {ADMIN_ID}, name='soliqapp', on_restored=init_db)
+root_dp = Dispatcher()
+root_dp.include_router(zx.router)
+dp = Router(name='bot')
+root_dp.include_router(dp)
 
 
 # =========================================================
@@ -2035,7 +2044,9 @@ async def main():
     )
 
     print(logging_text)
+    zx.apply_pending()  # tayyor zaxira bo'lsa — bazani ochishdan oldin qo'llanadi
     init_db()
+    zaxira_task = asyncio.create_task(zx.loop())  # avtomatik zaxira
     # Railway loglarida /data nima bilan to'lganini ko'rsatadi.
     try:
         print(await asyncio.to_thread(disk_report_text))
@@ -2048,7 +2059,7 @@ async def main():
 
     # Bot polling va Mini App server bir vaqtda ishlaydi.
     await asyncio.gather(
-        dp.start_polling(bot),
+        root_dp.start_polling(bot),
         serve_mini_app(),
     )
 
